@@ -21,7 +21,7 @@ function createWindow() {
     width: maxW,
     height: maxH,
     x: Math.round(workArea.x + (workArea.width - maxW) / 2),
-    y: workArea.y,
+    y: workArea.y + 6,
     frame: false,
     transparent: true,
     resizable: false,
@@ -58,7 +58,8 @@ ipcMain.handle('island:resize', (_e, w, h) => {
   if (!win) return;
   const { workArea } = screen.getPrimaryDisplay();
   const x = Math.round(workArea.x + (workArea.width - w) / 2);
-  win.setBounds({ x, y: workArea.y, width: Math.round(w), height: Math.round(h) }, false);
+  // 6px gap so the pill is visible against the menu bar (mac notch bg is black).
+  win.setBounds({ x, y: workArea.y + 6, width: Math.round(w), height: Math.round(h) }, false);
 });
 
 ipcMain.handle('island:airdrop', async (_e, filePaths) => {
