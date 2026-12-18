@@ -1,6 +1,6 @@
 const { app, BrowserWindow, screen, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
-const { exec } = require('child_process');
+const { exec, spawn } = require('child_process');
 
 // Three size states. Renderer picks which one to be in; main resizes the window.
 const SIZES = {
@@ -54,6 +54,13 @@ ipcMain.handle('island:set-ignore', (_e, ignore) => {
   if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
 });
 
+ipcMain.handle('island:resize', (_e, w, h) => {
+  if (!win) return;
+  const { workArea } = screen.getPrimaryDisplay();
+  const x = Math.round(workArea.x + (workArea.width - w) / 2);
+  win.setBounds({ x, y: workArea.y, width: Math.round(w), height: Math.round(h) }, false);
+});
+
 ipcMain.handle('island:airdrop', async (_e, filePaths) => {
   if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };
   if (!filePaths?.length) return { ok: false, error: 'No files' };
@@ -81,23 +88,30 @@ ipcMain.handle('island:nowplaying', async () => {
 
 // Send OS media keys / commands. Works for Spotify, Apple Music, YouTube, VLC, anything
 // that listens to standard media-transport events.
-// Single-line because cmd.exe breaks on newlines inside -Command "...".
-const WIN_PS = `$s='[DllImport(\\"user32.dll\\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);'; $t=Add-Type -MemberDefinition $s -Name K -Namespace W -PassThru; function Tap($v){ $t::keybd_event($v,0,0,0); $t::keybd_event($v,0,2,0) };`;
-const MEDIA_CMDS = {
-  darwin: { toggle: 'nowplaying-cli togglePlayPause', next: 'nowplaying-cli next', prev: 'nowplaying-cli previous' },
-  win32:  {
-    toggle: `powershell -NoProfile -Command "${WIN_PS} Tap 0xB3"`,
-    next:   `powershell -NoProfile -Command "${WIN_PS} Tap 0xB0"`,
-    prev:   `powershell -NoProfile -Command "${WIN_PS} Tap 0xB1"`,
-  },
-  linux:  { toggle: 'playerctl play-pause', next: 'playerctl next', prev: 'playerctl previous' },
-};
+// Persistent PowerShell so each media-key tap is a stdin write, not a fresh process.
+let winPs;
+function winPsSend(line) {
+  if (!winPs) {
+    winPs = spawn('powershell', ['-NoProfile', '-Command', '-'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    winPs.on('exit', () => { winPs = null; });
+    winPs.stdin.write(`$s='[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);'; $t=Add-Type -MemberDefinition $s -Name K -Namespace W -PassThru; function Tap($v){ $t::keybd_event($v,0,0,0); $t::keybd_event($v,0,2,0) }\n`);
+  }
+  winPs.stdin.write(line + '\n');
+}
+const VK = { toggle: '0xB3', next: '0xB0', prev: '0xB1' };
 ipcMain.handle('media:control', (_e, action) => {
-  const cmds = MEDIA_CMDS[process.platform];
-  const cmd = cmds?.[action];
-  if (!cmd) return { ok: false, error: 'Unsupported' };
+  if (process.platform === 'win32') {
+    if (!VK[action]) return { ok: false };
+    winPsSend(`Tap ${VK[action]}`);
+    return { ok: true };
+  }
+  const nix = {
+    darwin: { toggle: 'nowplaying-cli togglePlayPause', next: 'nowplaying-cli next', prev: 'nowplaying-cli previous' },
+    linux:  { toggle: 'playerctl play-pause', next: 'playerctl next', prev: 'playerctl previous' },
+  }[process.platform]?.[action];
+  if (!nix) return { ok: false };
   return new Promise((resolve) =>
-    exec(cmd, (err) => resolve(err ? { ok: false, error: err.message } : { ok: true })));
+    exec(nix, (err) => resolve(err ? { ok: false, error: err.message } : { ok: true })));
 });
 
 ipcMain.handle('shell:openPath', (_e, p) => shell.openPath(p));

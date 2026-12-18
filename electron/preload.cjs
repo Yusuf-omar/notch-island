@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('island', {
   setIgnore: (ignore) => ipcRenderer.invoke('island:set-ignore', ignore),
+  resize: (w, h) => ipcRenderer.invoke('island:resize', w, h),
   airdrop: (paths) => ipcRenderer.invoke('island:airdrop', paths),
   nowPlaying: () => ipcRenderer.invoke('island:nowplaying'),
   media: (action) => ipcRenderer.invoke('media:control', action),

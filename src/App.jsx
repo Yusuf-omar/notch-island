@@ -70,6 +70,19 @@ export default function App() {
     }, 180);
   };
 
+  // Resize the OS window to match the current shape — without this the
+  // transparent area around the collapsed pill stays huge and swallows clicks.
+  useEffect(() => {
+    window.island?.resize?.(shape.w, shape.h);
+  }, [shape.w, shape.h]);
+
+  // Esc collapses, so you're never stuck.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') { setMode('collapsed'); window.island?.setIgnore?.(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const shape = SHAPES[mode];
   const time = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const dateLong = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
