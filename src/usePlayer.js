@@ -66,22 +66,24 @@ export function usePlayer() {
   };
 
   const current = queue[idx];
-  const title = current?.name?.replace(/\.[^.]+$/, '') || system?.title || 'Nothing playing';
-  const subtitle = current ? 'Local file' : system?.artist || '—';
-  const hasMedia = !!current || !!system;
-  const canControl = !!current; // only local files are controllable
+  const title = current?.name?.replace(/\.[^.]+$/, '') || system?.title || 'System media';
+  const subtitle = current ? 'Local file' : system?.artist || 'Spotify / Music / browser';
+  const hasMedia = true; // buttons always do something via system media keys
+  const canControl = true;
+  const sys = (a) => window.island?.media?.(a);
 
   return {
     title, subtitle, hasMedia, canControl,
-    playing: canControl ? playing : !!system?.playing,
-    progress,
-    play: () => setPlaying(true),
-    pause: () => setPlaying(false),
-    toggle: () => setPlaying((p) => !p),
-    next: () => queue.length && setIdx((i) => (i + 1) % queue.length),
-    prev: () => queue.length && setIdx((i) => (i - 1 + queue.length) % queue.length),
+    playing: current ? playing : !!system?.playing,
+    progress: current ? progress : 0,
+    play: () => current ? setPlaying(true) : sys('toggle'),
+    pause: () => current ? setPlaying(false) : sys('toggle'),
+    toggle: () => current ? setPlaying((p) => !p) : sys('toggle'),
+    next: () => current ? setIdx((i) => (i + 1) % queue.length) : sys('next'),
+    prev: () => current ? setIdx((i) => (i - 1 + queue.length) % queue.length) : sys('prev'),
     addFiles,
     clear: () => { setQueue([]); setIdx(0); setPlaying(false); },
     queueLen: queue.length,
+    usingSystem: !current,
   };
 }
